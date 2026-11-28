@@ -14,6 +14,33 @@ from google.transit import gtfs_realtime_pb2
 import polars as pl
 
 
+SCHEMA = {
+    "id": pl.datatypes.String,          # 0
+    "trip_id": pl.datatypes.String,     # 1
+    "start_date": pl.datatypes.Date,    # 2
+    "start_time": pl.datatypes.Time,    # 3
+    "route_id": pl.datatypes.String,    # 4
+    "latitude": pl.datatypes.Float64,   # 5
+    "longitude": pl.datatypes.Float64,  # 5
+    "bearing": pl.datatypes.Float64,    # 6
+    "timestamp": pl.datatypes.Int64,    # 7
+    "vehicle_id": pl.datatypes.String   # 8
+}
+
+MIN_TRIP_DEFAULT = 2  # 10*0.5 = 5 min feed
+
+KEYS = list(SCHEMA.keys())
+DUPES = KEYS[1:]   # Complete duplicates
+NULLS = KEYS[1:5]  # route, date & time (start)
+NO_MOVE = KEYS[5:7] + [KEYS[1]]  # lat, long and trip
+
+
+MIN_LON = -7.572
+MIN_LAT = 49.960
+MAX_LON = 1.682
+MAX_LAT = 58.635
+
+
 def parse_args(argv):
     parser = argparse.ArgumentParser(
         description=__doc__
@@ -33,6 +60,19 @@ def parse_args(argv):
             "flag has the same effect."
         )
     )
+    parser.add_argument(
+        "--sanitise",
+        action="store_true",
+        help=(
+            "Optionally clean the output by the following steps (in order):\n"
+            "    1. Dropping duplicates, across all fields bar `id`.\n"
+            "    2. Dropping pings with exact same locations per trip.\n"
+            "    3. Drop rows with null trip_id OR all null start_date,\n"
+            "       start_time and route_id.\n"
+            "    4. Greater than two pings recorded.\n"
+            "    5. Within a reasonable UK bounding box."
+        )
+    )
     return parser.parse_args(argv)
 
 
@@ -46,20 +86,6 @@ def parse_time(time: str) -> time | None:
     if not (time == ''):
         return dt.strptime(time, "%H:%M:%S").time()
     return None
-
-
-SCHEMA = {
-    "id": pl.datatypes.String,
-    "trip_id": pl.datatypes.String,
-    "start_date": pl.datatypes.Date,
-    "start_time": pl.datatypes.Time,
-    "route_id": pl.datatypes.String,
-    "latitude": pl.datatypes.Float64,
-    "longitude": pl.datatypes.Float64,
-    "bearing": pl.datatypes.Float64,
-    "timestamp": pl.datatypes.Int64,
-    "vehicle_id": pl.datatypes.String
-}
 
 
 def process_feed_string(feed) -> pl.DataFrame:
@@ -82,11 +108,36 @@ def process_feed_string(feed) -> pl.DataFrame:
     return pl.DataFrame(rows, schema=SCHEMA, orient="row")
 
 
-def csv_to_parquet(csv_path) -> None:
+def csv_to_parquet(
+    csv_path: str,
+    sanitise: bool=False,
+    min_trips: int=MIN_TRIP_DEFAULT
+) -> None:
     parquet_path = os.path.splitext(csv_path)[0] + ".parquet"
-    pl.scan_csv(csv_path, schema=SCHEMA)\
-        .with_columns(pl.from_epoch('timestamp', time_unit='s'))\
-        .sink_parquet(parquet_path)
+    df = pl.scan_csv(csv_path, schema=SCHEMA)\
+        .with_columns(pl.from_epoch('timestamp', time_unit='s'))
+
+    if sanitise:
+        df = (
+            df
+            .unique(DUPES)
+            .unique(NO_MOVE)
+            .filter(
+                pl.col("trip_id").is_not_null()
+                | pl.all_horizontal(pl.col(NULLS).is_not_null())
+            )
+            .filter(
+                pl.col('trip_id')
+                .len().over('trip_id') > min_trips
+            )
+            .filter(pl.col('longitude') > MIN_LON)
+            .filter(pl.col('latitude') > MIN_LAT)
+            .filter(pl.col('longitude') < MAX_LON)
+            .filter(pl.col('latitude') < MAX_LAT)
+            .sort(by=['trip_id', 'route_id', 'timestamp'])
+        )
+
+    df.sink_parquet(parquet_path)
     os.unlink(csv_path)
 
 
@@ -95,7 +146,7 @@ def main(argv=None):
     paths = sorted(glob(args.glob_path))
 
     if os.path.exists(args.output_csv) and args.parquet:
-        csv_to_parquet(args.output_csv)
+        csv_to_parquet(args.output_csv, args.sanitise)
         return 0
 
     if len(paths) < 1:
@@ -117,7 +168,7 @@ def main(argv=None):
             include_header = False
 
     if args.parquet:
-         csv_to_parquet(args.output_csv)
+         csv_to_parquet(args.output_csv, args.sanitise)
 
     return 0
 
