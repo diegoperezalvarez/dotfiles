@@ -15,6 +15,7 @@ gtfs-realtime-bindings
 lonboard
 folium
 mapclassify
+keplergl
 
 # Notebooks / apps / viz
 marimo
