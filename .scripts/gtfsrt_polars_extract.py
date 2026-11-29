@@ -33,12 +33,16 @@ KEYS = list(SCHEMA.keys())
 DUPES = KEYS[1:]   # Complete duplicates
 NULLS = KEYS[1:5]  # route, date & time (start)
 NO_MOVE = KEYS[5:7] + [KEYS[1]]  # lat, long and trip
+UK_BBOX = '-7.572,49.960,1.682,58.635'
 
 
-MIN_LON = -7.572
-MIN_LAT = 49.960
-MAX_LON = 1.682
-MAX_LAT = 58.635
+def parse_bbox(value):
+    parts = value.split(",")
+    if len(parts) != 4:
+        raise argparse.ArgumentTypeError(
+            f"Expected 4 comma-separated values, got {len(parts)}"
+        )
+    return tuple(map(float, parts))
 
 
 def parse_args(argv):
@@ -46,10 +50,10 @@ def parse_args(argv):
         description=__doc__
     )
     parser.add_argument(
-        "glob_path", help="Path to glob *.zip files."
+        "glob_path", help="Path to glob *.zip files.", type=str
     )
     parser.add_argument(
-        "output_csv", help="Path to output csv file."
+        "output_csv", help="Path to output csv file.", type=str
     )
     parser.add_argument(
         "--parquet",
@@ -70,8 +74,19 @@ def parse_args(argv):
             "    3. Drop rows with null trip_id OR all null start_date,\n"
             "       start_time and route_id.\n"
             "    4. Greater than two pings recorded.\n"
-            "    5. Within a reasonable UK bounding box."
         )
+    )
+    parser.add_argument(
+        "--bbox",
+        help=(
+            "Drops pings not within this bounding box. By default, a "
+            "reasonable UK bounding box is used. Expected format & default:\n"
+            "    '<MIN_LON>,<MIN_LAT>,<MAX_LON>,<MAX_LAT>'\n"
+            "    '-7.572,49.960,1.682,58.635'"
+        ),
+        nargs='?',
+        default=UK_BBOX,
+        type=parse_bbox,
     )
     return parser.parse_args(argv)
 
@@ -88,7 +103,13 @@ def parse_time(time: str) -> time | None:
     return None
 
 
-def process_feed_string(feed) -> pl.DataFrame:
+def process_feed_string(
+    feed,
+    min_lon: float=-1000,
+    min_lat: float=-1000,
+    max_lon: float=1000,
+    max_lat: float=1000
+) -> pl.DataFrame:
     rows = []
     for entity in feed.entity:
         v = entity.vehicle
@@ -105,7 +126,13 @@ def process_feed_string(feed) -> pl.DataFrame:
             v.vehicle.id or None,
         ))
 
-    return pl.DataFrame(rows, schema=SCHEMA, orient="row")
+    return (
+        pl.DataFrame(rows, schema=SCHEMA, orient="row")
+        .filter(pl.col('longitude') > min_lon)
+        .filter(pl.col('latitude') > min_lat)
+        .filter(pl.col('longitude') < max_lon)
+        .filter(pl.col('latitude') < max_lat)
+    )
 
 
 def csv_to_parquet(
@@ -130,10 +157,6 @@ def csv_to_parquet(
                 pl.col('trip_id')
                 .len().over('trip_id') > min_trips
             )
-            .filter(pl.col('longitude') > MIN_LON)
-            .filter(pl.col('latitude') > MIN_LAT)
-            .filter(pl.col('longitude') < MAX_LON)
-            .filter(pl.col('latitude') < MAX_LAT)
             .sort(by=['trip_id', 'route_id', 'timestamp'])
         )
 
@@ -160,7 +183,7 @@ def main(argv=None):
             with zipfile.ZipFile(path, "r") as f:
                 feed.ParseFromString(f.read("gtfsrt.bin"))
 
-            df = process_feed_string(feed)
+            df = process_feed_string(feed, *args.bbox)
             if df.is_empty():
                 continue
 
