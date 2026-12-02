@@ -5,6 +5,7 @@ pyarrow
 duckdb
 numpy
 scikit-learn
+shapely
 
 # Geospatial / transport
 geopandas          # brings in shapely, pyproj, pyogrio

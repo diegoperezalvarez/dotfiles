@@ -1,0 +1,203 @@
+[pois]
+education = [
+  { amenity = "school" },
+  { amenity = "college" },
+  { amenity = "university" }
+]
+health = [
+  { amenity = "doctors" },
+  { amenity = "clinic" },
+  { amenity = "dentist" },
+  { amenity = "pharmacy" },
+  { amenity = "hospital" }
+]
+grocers = [
+  { shop = "supermarket" },
+  { shop = "convenience" },
+  { shop = "greengrocer" }
+]
+sport = [
+  { leisure = "sports_centre" },
+  { leisure = "fitness_centre" },
+  { leisure = "pitch" },
+  { leisure = "track" },
+  { leisure = "swimming_pool" }
+]
+restaurant = [
+  { amenity = "restaurant" },
+  { amenity = "cafe" },
+  { amenity = "fast_food" },
+  { amenity = "pub" },
+  { amenity = "bar" },
+  { amenity = "food_court" }
+]
+finance = [
+  { amenity = "bank" },
+  { amenity = "atm" },
+  { amenity = "bureau_de_change" }
+]
+post = [
+  { amenity = "post_office" }
+]
+community = [
+  { amenity = "community_centre" },
+  { amenity = "social_facility" },
+  { amenity = "place_of_worship" },
+  { amenity = "townhall" },
+  { amenity = "library" }
+]
+culture = [
+  { amenity = "cinema" },
+  { amenity = "theatre" },
+  { amenity = "arts_centre" },
+  { tourism = "museum" },
+  { tourism = "gallery" },
+  { tourism = "artwork" },
+  { tourism = "attraction" },
+  { tourism = "zoo" },
+  { tourism = "theme_park" }
+]
+retail = [
+  { shop = "*" },  # broad comparison retail
+]
+greenspace = [
+  { leisure = "park" },
+  { leisure = "garden" },
+  { leisure = "nature_reserve" },
+  { leisure = "recreation_ground" },
+  { leisure = "village_green" },
+  { leisure = "common" },
+  { leisure = "dog_park" },
+  { highway = "pedestrian" },
+  { place = "square" },
+]
+
+[pt-routes]
+bus = [
+    { type = "route", route = "bus" },
+    { type = "route", route = "trolleybus" },
+    { type = "route", route = "minibus" },
+    { type = "route", route = "share_taxi" },
+    { type = "route", route = "coach" },
+    { type = "route", route = "school_bus" },
+]
+rail = [
+    { type = "route", route = "train" },
+    { type = "route", route = "light_rail" },
+    { type = "route", route = "subway" },
+    { type = "route", route = "tram" },
+    { type = "route", route = "monorail" },
+    { type = "route", route = "rail" }, # legacy / non-standard passenger tag
+]
+ferry = [
+    { type = "route", route = "ferry" }, # must check both relations AND ways
+]
+aerialway = [
+    { type = "route", route = "aerialway" },
+]
+
+[pt-infrastructure]
+# Physical paths (ways) when no route relation exists
+bus = [
+    { highway = "busway" },
+    { highway = "bus_guideway" },
+]
+rail = [
+    { railway = "rail" },
+    { railway = "light_rail" },
+    { railway = "subway" },
+    { railway = "tram" },
+    { railway = "monorail" },
+]
+ferry = [
+    { route = "ferry" }, # on ways
+]
+
+[pt-stops]
+bus = [
+    { highway = "bus_stop" },
+    { amenity = "bus_station" },
+    { public_transport = "platform", bus = "yes" },
+    { public_transport = "platform", trolleybus = "yes" },
+    { public_transport = "stop_position", bus = "yes" },
+    { public_transport = "stop_position", trolleybus = "yes" },
+]
+rail = [
+    { railway = "station" },
+    { railway = "halt" },
+    { railway = "tram_stop" },
+    { railway = "platform" },
+    { public_transport = "platform", train = "yes" },
+    { public_transport = "platform", light_rail = "yes" },
+    { public_transport = "platform", subway = "yes" },
+    { public_transport = "platform", tram = "yes" },
+    { public_transport = "platform", monorail = "yes" },
+    { public_transport = "stop_position", train = "yes" },
+    { public_transport = "stop_position", light_rail = "yes" },
+    { public_transport = "stop_position", subway = "yes" },
+    { public_transport = "stop_position", tram = "yes" },
+    { public_transport = "stop_position", monorail = "yes" },
+]
+ferry = [
+    { amenity = "ferry_terminal" },
+    { public_transport = "platform", ferry = "yes" },
+    { public_transport = "stop_position", ferry = "yes" },
+]
+generic_ptv2 = [
+    # Catch-all for platforms missing explicit mode tags (bus=yes, train=yes, etc.)
+    { public_transport = "platform" },
+    { public_transport = "stop_position" },
+]
+
+[power-lines]
+transmission = [
+    { power = "line" },              # Overhead high-voltage transmission lines
+    { power = "cable" },             # Underground or submarine high-voltage cables
+    { type = "route", route = "power" }, # Logical circuit relations (often multi-circuit)
+]
+distribution = [
+    { power = "minor_line" },        # Overhead low/medium-voltage local distribution lines
+    { power = "minor_cable" },       # Underground local distribution cables
+]
+
+[power-supports]
+structures = [
+    { power = "tower" },             # Lattice pylons / steel transmission towers
+    { power = "pole" },              # Wooden, concrete, or steel distribution poles
+    { power = "portal" },            # Gantry structures inside substations
+    { power = "catenary_mast" },     # Overhead line supports (mostly rail/tram, sometimes shared)
+]
+terminations = [
+    { power = "cable_distribution_cabinet" }, # Street-side junction boxes
+    { man_made = "street_cabinet", utility = "power" }, # Alternative modern cabinet tag
+    { power = "terminal" },          # Where overhead lines attach to a building/substation wall
+    { power = "insulator" },         # Line termination/insulation nodes
+]
+
+[power-substations]
+facilities = [
+    { power = "substation" },        # Transmission, distribution, or traction substations (node/way/relation)
+    { power = "transformer" },       # Pole-mounted or standalone pad-mounted transformers
+    { power = "converter" },         # HVDC / AC-DC converter stations
+    { power = "compensator" },       # Reactive power compensation (STATCOM, synchronous condensers)
+    { power = "switchgear" },        # High-voltage switching equipment bays
+    { power = "switch" },            # Disconnectors / circuit breakers on lines
+]
+
+[power-generation]
+plants = [
+    { power = "plant" },             # Power station perimeter (way/relation)
+    { power = "generator" },         # Individual turbines, solar panels, or gensets (node/way)
+]
+storage = [
+    { power = "storage" },           # Grid-scale battery energy storage systems (BESS)
+    { power = "substation", substation = "battery" }, # Legacy BESS tagging
+]
+
+[power-grid-connections]
+# End-user / micro-grid connection points
+endpoints = [
+    { power = "connection" },        # Grid connection point for buildings/generators
+    { power = "meter" },             # Utility electricity meters
+    { amenity = "charging_station" }, # High-load EV grid connections (optional)
+]

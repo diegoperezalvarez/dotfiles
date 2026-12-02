@@ -9,6 +9,7 @@ alias create_map="~/.scripts/create_map.py"
 alias gtfsrt_polars_extract="~/.scripts/gtfsrt_polars_extract.py"
 alias gis_layer_inventory="~/.scripts/gis_layer_inventory.py"
 alias kepler_trips="~/.scripts/kepler_trips.py"
+alias osmium_scrape="~/.scripts/osmium/osmium_scrape.py"
 alias restrict_gtfs="~/.scripts/restrict_gtfs.py"
 
 # Notebooks
