@@ -8,40 +8,39 @@ from typing import Optional
 
 import geopandas as gpd
 import osmium
-from shapely.geometry import MultiLineString, shape
+import shapely
+from shapely.geometry import MultiLineString
 from shapely.geometry.base import BaseGeometry
 from tqdm import tqdm
 from tqdm.contrib.logging import logging_redirect_tqdm
 
+_WKB = osmium.geom.WKBFactory()
 
-def get_geometry(obj) -> Optional[BaseGeometry]:
-    """
-    Convert an OSM object to a shapely geometry via its ``__geo_interface__``.
 
-    Requires the FileProcessor to run with ``.with_areas()`` and the
-    ``GeoInterfaceFilter`` (which attaches ``__geo_interface__`` to each
-    object). With that pipeline:
-
-    - Nodes     -> Point
-    - Open ways -> LineString
-    - Areas     -> Polygon / MultiPolygon
-      (assembled from closed ways and multipolygon/boundary relations)
-
-    Closed ways return ``None`` because the area handler re-emits them as
-    separate Area objects; skipping them here avoids double counting. Plain
-    (non-area) relations and objects without a geometry also return ``None``.
-    """
-    # Closed ways are represented via their Area object instead.
+def _to_wkb(obj) -> Optional[str]:
+    """Return WKB hex for a node, open way, or area; None for closed ways/others."""
     if obj.is_way() and obj.is_closed():
         return None
-
-    geo = getattr(obj, "__geo_interface__", None)
-    if not geo:
-        return None
-
     try:
-        return shape(geo["geometry"])
-    except (KeyError, TypeError, ValueError):
+        if obj.is_node():
+            return _WKB.create_point(obj)
+        if obj.is_way():
+            return _WKB.create_linestring(obj)
+        if obj.is_area():
+            return _WKB.create_multipolygon(obj)
+    except (RuntimeError, ValueError):
+        return None
+    return None
+
+
+def get_geometry(obj) -> Optional[BaseGeometry]:
+    """Convert an OSM node, open way, or area to a shapely geometry via WKB."""
+    wkb = _to_wkb(obj)
+    if not wkb:
+        return None
+    try:
+        return shapely.from_wkb(wkb)
+    except (TypeError, ValueError):
         return None
 
 
@@ -64,6 +63,69 @@ def match_categories(tags, categories) -> list[str]:
     return matched
 
 
+def _build_prefilter(categories):
+    """Build a C++ TagFilter (or KeyFilter if any matcher uses '*') as a superset pre-filter."""
+    pairs, keys = set(), set()
+    has_wildcard = False
+    for matchers in categories.values():
+        for matcher in matchers:
+            if not matcher:
+                return osmium.filter.EmptyTagFilter()
+            # Pick one selective key/value per matcher; any matching object must have it.
+            k, v = next(
+                ((k, v) for k, v in matcher.items() if k != "type" and v != "yes"),
+                next(iter(matcher.items())),
+            )
+            keys.add(k)
+            if v == "*":
+                has_wildcard = True
+            else:
+                pairs.add((k, v))
+    if not keys:
+        return osmium.filter.EmptyTagFilter()
+    return osmium.filter.KeyFilter(*keys) if has_wildcard else osmium.filter.TagFilter(*pairs)
+
+
+def _compile_matcher(categories):
+    """Compile recipe categories into an O(tags) matcher for osmium TagLists."""
+    exact = defaultdict(list)
+    wildcard = defaultdict(list)
+    multi = []
+    order = {cat: i for i, cat in enumerate(categories)}
+
+    for cat, matchers in categories.items():
+        for matcher in matchers:
+            if len(matcher) == 1:
+                k, v = next(iter(matcher.items()))
+                (wildcard[k] if v == "*" else exact[(k, v)]).append(cat)
+            else:
+                multi.append((cat, matcher))
+
+    def match(tags) -> list[str]:
+        matched = []
+        seen = set()
+        for tag in tags:
+            for cat in exact.get((tag.k, tag.v), ()):
+                if cat not in seen:
+                    seen.add(cat)
+                    matched.append(cat)
+            for cat in wildcard.get(tag.k, ()):
+                if cat not in seen:
+                    seen.add(cat)
+                    matched.append(cat)
+        for cat, matcher in multi:
+            if cat not in seen and all(
+                k in tags and (v == "*" or tags[k] == v) for k, v in matcher.items()
+            ):
+                seen.add(cat)
+                matched.append(cat)
+        if len(matched) > 1:
+            matched.sort(key=order.__getitem__)
+        return matched
+
+    return match
+
+
 def _assemble_relation_geometries(pbf_path, matched_relations) -> list[dict]:
     """Resolve member way geometries for matched non-area relations."""
     needed_way_ids = {wid for _, _, wids in matched_relations for wid in wids}
@@ -75,20 +137,21 @@ def _assemble_relation_geometries(pbf_path, matched_relations) -> list[dict]:
         .with_locations()
         .with_filter(osmium.filter.EntityFilter(osmium.osm.WAY))
         .with_filter(osmium.filter.IdFilter(needed_way_ids).enable_for(osmium.osm.WAY))
-        .with_filter(osmium.filter.GeoInterfaceFilter().enable_for(osmium.osm.WAY))
     )
 
-    way_geoms = {}
+    way_ids_seen, way_wkbs = [], []
     for way in processor:
-        geo = getattr(way, "__geo_interface__", None)
-        if not geo:
-            continue
         try:
-            geom = shape(geo["geometry"])
-        except (KeyError, TypeError, ValueError):
+            way_wkbs.append(_WKB.create_linestring(way))
+            way_ids_seen.append(way.id)
+        except (RuntimeError, ValueError):
             continue
-        if is_valid_geometry(geom):
-            way_geoms[way.id] = geom
+
+    way_geoms = {}
+    if way_wkbs:
+        for wid, geom in zip(way_ids_seen, shapely.from_wkb(way_wkbs)):
+            if is_valid_geometry(geom):
+                way_geoms[wid] = geom
 
     rows = []
     for rel_id, matched, way_ids in matched_relations:
@@ -126,39 +189,49 @@ def extract_features(pbf_path, categories) -> gpd.GeoDataFrame:
         linestrings, areas (multi)polygons, and non-area relations
         (multi)linestrings assembled from their member ways.
     """
+    prefilter = _build_prefilter(categories)
+    match = _compile_matcher(categories)
+
     processor = (
         osmium.FileProcessor(str(pbf_path))
-        .with_areas()  # assemble polygons from closed ways and relations
-        .with_filter(osmium.filter.EmptyTagFilter())
-        .with_filter(
-            osmium.filter.GeoInterfaceFilter()
-            .enable_for(osmium.osm.NODE | osmium.osm.WAY | osmium.osm.AREA)
-        )
+        .with_areas(prefilter)
+        .with_filter(prefilter)
     )
 
-    features = []
+    pending = []
+    wkbs = []
     matched_relations = []
     with logging_redirect_tqdm():
-        for obj in tqdm(processor, desc="Scanning OSM objects", unit="obj"):
+        for obj in tqdm(processor, desc="Scanning OSM objects", unit="obj", mininterval=0.5):
             if obj.is_relation():
                 # Multipolygon/boundary relations are already emitted as Area objects.
                 if obj.tags.get("type") in ("multipolygon", "boundary"):
                     continue
-                matched = match_categories(obj.tags, categories)
+                matched = match(obj.tags)
                 if matched:
                     way_ids = [m.ref for m in obj.members if m.type == "w"]
                     matched_relations.append((obj.id, matched, way_ids))
                 continue
 
-            geom = get_geometry(obj)
-            if not is_valid_geometry(geom):
+            if obj.is_way() and obj.is_closed():
                 continue
 
-            matched = match_categories(obj.tags, categories)
-            if matched:
+            matched = match(obj.tags)
+            if not matched:
+                continue
+
+            wkb = _to_wkb(obj)
+            if wkb:
+                pending.append((obj.id, obj.type_str(), matched))
+                wkbs.append(wkb)
+
+    features = []
+    if wkbs:
+        for (obj_id, obj_type, matched), geom in zip(pending, shapely.from_wkb(wkbs)):
+            if is_valid_geometry(geom):
                 features.append({
-                    "id": obj.id,
-                    "type": obj.type_str(),
+                    "id": obj_id,
+                    "type": obj_type,
                     "categories": matched,
                     "geometry": geom,
                 })

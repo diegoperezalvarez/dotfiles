@@ -201,3 +201,122 @@ endpoints = [
     { power = "meter" },             # Utility electricity meters
     { amenity = "charging_station" }, # High-load EV grid connections (optional)
 ]
+
+[roads]
+primary = [
+    { highway = "motorway" },
+    { highway = "motorway_link" },
+    { highway = "trunk" },
+    { highway = "trunk_link" },
+    { highway = "primary" },
+    { highway = "primary_link" },
+]
+secondary = [
+    { highway = "secondary" },
+    { highway = "secondary_link" },
+]
+tertiary = [
+    { highway = "tertiary" },
+    { highway = "tertiary_link" },
+]
+local = [
+    { highway = "unclassified" },    # Minor public through-roads (rural lanes / town connectors)
+    { highway = "residential" },     # Housing estate & neighborhood streets
+    { highway = "living_street" },   # Home zones / pedestrian-priority streets (e.g., 20 mph shared space)
+    { highway = "road" },            # Unknown classification (awaiting survey)
+]
+service = [
+    { highway = "service" },         # Driveways, alleys, car park aisles, emergency access
+    { highway = "busway" },          # Dedicated bus-only roadways
+    { highway = "bus_guideway" },    # Guided busways (e.g., kerbed tracks)
+    { highway = "raceway" },         # Motorsport circuits / test tracks
+    { highway = "escape" },          # Runaway truck ramps on steep hills
+]
+active_travel = [
+    { highway = "pedestrian" },      # Pedestrianized shopping streets & plazas
+    { highway = "footway" },         # Pavements, footpaths, crosswalks
+    { highway = "cycleway" },        # Dedicated cycle tracks & greenways
+    { highway = "bridleway" },       # Horse-riding & multi-use trails
+    { highway = "path" },            # Unpaved trails, woodland paths, shared paths
+    { highway = "steps" },           # Outdoor staircases & footbridges
+]
+tracks = [
+    { highway = "track" },           # Agricultural, forestry, and unsurfaced farm tracks
+]
+lifecycle = [
+    { highway = "construction" },    # Roads currently being built (actual class in construction=*)
+    { highway = "proposed" },        # Planned roads not yet built (actual class in proposed=*)
+]
+
+[landuse]
+residential = [
+    { landuse = "residential" },
+    { landuse = "garages" },         # Lock-up garage courts within housing estates
+]
+commercial = [
+    { landuse = "commercial" },      # Offices, business parks, service sectors
+    { landuse = "retail" },          # Shopping centres, high streets, retail parks
+    { shop = "mall" },               # Large enclosed shopping complexes (often mapped without landuse=retail)
+]
+industrial = [
+    { landuse = "industrial" },      # Factories, warehouses, distribution centres
+    { landuse = "port" },            # Docks, container terminals, shipyards
+    { landuse = "quarry" },          # Surface mining, stone/gravel extraction
+    { landuse = "landfill" },        # Waste disposal sites
+    { landuse = "depot" },           # Bus, rail, or municipal vehicle depots
+    { landuse = "railway" },         # Rail yards, sidings, maintenance corridors
+]
+institutional = [
+    { landuse = "institutional" },   # Civic campuses, government compounds
+    { landuse = "education" },       # School & university grounds (often paired with amenity=school/university)
+    { amenity = "school" },
+    { amenity = "university" },
+    { amenity = "college" },
+    { amenity = "hospital" },        # Hospital campuses (rarely tagged with landuse=*)
+    { landuse = "religious" },       # Churchyards, monastery/abbey grounds
+    { landuse = "cemetery" },        # Cemeteries & crematoria grounds
+    { landuse = "military" },        # Barracks, training ranges, naval bases
+]
+agriculture = [
+    { landuse = "farmland" },        # Arable crops & pasture
+    { landuse = "farmyard" },        # Farm buildings, barns, yards
+    { landuse = "orchard" },         # Fruit/nut tree plantations
+    { landuse = "vineyard" },
+    { landuse = "allotments" },      # Community garden plots (very common in UK towns/cities)
+    { landuse = "greenhouse_horticulture" },
+    { landuse = "plant_nursery" },
+    { landuse = "aquaculture" },
+]
+recreation_and_green = [
+    { landuse = "recreation_ground" },
+    { landuse = "village_green" },   # Traditional UK village greens
+    { landuse = "grass" },           # Managed urban grass verges & lawns
+    { landuse = "meadow" },          # Uncultivated grassland / hay meadows
+    { leisure = "park" },            # Urban & country parks (usually lacks landuse=*)
+    { leisure = "nature_reserve" },
+    { leisure = "golf_course" },
+    { leisure = "pitch" },
+    { leisure = "stadium" },
+    { boundary = "national_park" },
+]
+forestry_and_natural = [
+    { landuse = "forest" },          # Managed woodland / timber forestry
+    { natural = "wood" },            # Unmanaged or natural woodland
+    { natural = "heath" },           # Moorland & lowland heath
+    { natural = "scrub" },
+    { natural = "wetland" },         # Marshes, bogs, fens
+    { natural = "water" },           # Lakes, reservoirs, rivers (polygons)
+    { natural = "beach" },
+    { natural = "bare_rock" },
+]
+infrastructure_and_other = [
+    { landuse = "construction" },    # Active building sites
+    { landuse = "brownfield" },      # Derelict/cleared former industrial land awaiting redevelopment
+    { landuse = "greenfield" },      # Undeveloped land scheduled for development
+    { landuse = "basin" },           # Stormwater retention / attenuation ponds
+    { landuse = "reservoir" },       # Legacy water storage tag (modern: natural=water + water=reservoir)
+    { landuse = "salt_pond" },
+    { aeroway = "aerodrome" },       # Airports & airfields (rarely tagged with landuse=*)
+    { highway = "rest_area" },       # Motorway service areas
+    { highway = "services" },
+]

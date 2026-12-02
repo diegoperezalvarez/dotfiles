@@ -15,12 +15,24 @@ from pathlib import Path
 
 import geopandas as gpd
 
+import osmium
+
 HERE = Path(__file__).resolve().parent
-SCRIPT = HERE / "osmium-scrape.py"
+SCRIPT = HERE / "osmium_scrape.py"
 TEST_PBF_URL = "https://download.geofabrik.de/europe/andorra/andorra-latest.osm.pbf"
 
 sys.path.insert(0, str(HERE))
-from utils import match_categories  # noqa: E402
+from utils import _build_prefilter, _compile_matcher, match_categories  # noqa: E402
+
+
+class _FakeTag:
+    def __init__(self, k, v):
+        self.k, self.v = k, v
+
+
+class _FakeTagList(dict):
+    def __iter__(self):
+        return (_FakeTag(k, v) for k, v in self.items())
 
 
 class TestMatchCategories(unittest.TestCase):
@@ -40,6 +52,30 @@ class TestMatchCategories(unittest.TestCase):
             match_categories({"shop": "books", "amenity": "cafe"}, categories),
             ["retail", "cafe"],
         )
+
+    def test_compiled_matcher_and_prefilter(self):
+        categories = {
+            "retail": [{"shop": "*"}],
+            "bus_stop": [{"public_transport": "platform", "bus": "yes"}],
+            "cafe": [{"amenity": "cafe"}],
+        }
+        match = _compile_matcher(categories)
+        self.assertEqual(
+            match(_FakeTagList({"amenity": "cafe", "shop": "books"})),
+            ["retail", "cafe"],  # preserves category definition order
+        )
+        self.assertEqual(
+            match(_FakeTagList({"public_transport": "platform", "bus": "yes"})),
+            ["bus_stop"],
+        )
+        self.assertEqual(match(_FakeTagList({"public_transport": "platform"})), [])
+
+        self.assertIsInstance(_build_prefilter(categories), osmium.filter.KeyFilter)
+        self.assertIsInstance(
+            _build_prefilter({"cafe": [{"amenity": "cafe"}]}),
+            osmium.filter.TagFilter,
+        )
+        self.assertIsInstance(_build_prefilter({}), osmium.filter.EmptyTagFilter)
 
 
 class TestOsmiumScrapeSmoke(unittest.TestCase):
